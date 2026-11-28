@@ -1,6 +1,6 @@
 .PHONY: setup install format check clean clean-spark docker-compose-up down \
         demo-remote-spark demo-semantic-modeling demo-vector-function demo-geo-functions \
-        demo-declarative-pipelines-scd
+        demo-declarative-pipelines-scd demo-data-source-v2
 
 setup:
 	uv venv
@@ -41,6 +41,10 @@ demo-vector-function:
 demo-geo-functions:
 	@rm -rf spark-warehouse
 	@uv run app-geo-functions
+
+demo-data-source-v2:
+	@rm -rf spark-warehouse
+	@uv run app-data-source-v2
 
 ICEBERG_RUNTIME = org.apache.iceberg:iceberg-spark-runtime-4.2_2.13:1.12.0-SNAPSHOT
 APACHE_SNAPSHOTS = https://repository.apache.org/snapshots/

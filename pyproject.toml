@@ -22,6 +22,7 @@ app-semantic-modeling = "src.demo.semantic_modeling.demo:main"
 app-vector-function = "src.demo.vector_functions.demo:main"
 app-geo-functions = "src.demo.geo_functions.demo:main"
 app-show-warehouses = "src.demo.declaratime_pipelines_sdc.show_warehouses:main"
+app-data-source-v2 = "src.demo.data_source_v2.demo:main"
 
 [tool.setuptools.packages.find]
 where = ["."]

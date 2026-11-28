@@ -610,17 +610,140 @@ Practical caveats and pitfalls:
 - Pay detailed attention to [Requirements](https://spark.apache.org/docs/latest/declarative-pipelines-programming-guide.html#requirements) as Auto CDC work in specific setup only.
 - At the moment of writing, this feature does work for open source version of Unity Catalog and Delta format, because non of them implements `SupportsRowLevelOperations` interface which is hard requirement for Spark. However, [later this has been removed](https://github.com/apache/spark/pull/56683). Please, check your spark version when building on local stack.
 
-References:
+### References:
 - Spark documentation - https://spark.apache.org/docs/latest/declarative-pipelines-programming-guide.html#change-data-capture-cdc-with-auto-cdc
 - SCD - https://en.wikipedia.org/wiki/Slowly_changing_dimension
 
+### Spark Core: Data Source V2
+Spark data sources API got a noticable update that not extend posibities to both read and write options.
+In most of case, this API intended to be used to create standard framework connectors. Although for the sake of example lets write own small one.
+
+In keeping a theme for Abstract Warehouse Company we will work with readings data. Sensors data is exposed by a vendor as REST API. 
+Building such integrations now became much easier. First we need to implement [`DataSource`](https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/api/pyspark.sql.datasource.DataSource.html) interface, like:
+
+```python
+class ReadingsDataSource(DataSource):
+    @classmethod
+    def name(cls) -> str:
+        return "readings"
+
+    def schema(self) -> str:
+        return READING_SCHEMA
+
+    def streamReader(self, schema: StructType) -> DataSourceStreamReader:
+        return ReadingsStreamReader(schema)
+```
+
+Not that, this is minimalistic implementation and the interface supports wider capabilities.
+After we need to supply [`DataSourceStreamReader`](https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/api/pyspark.sql.datasource.DataSourceStreamReader.html) interface implementation that actually returns data in streaming fashion:
+
+```python
+class ReadingsStreamReader(DataSourceStreamReader):
+    def __init__(self, schema: StructType):
+        logger.info("stream.__init__: schema=%s", schema.simpleString())
+        self.schema = schema
+
+    def initialOffset(self) -> dict:
+        offset = {"index": 0}
+        logger.info("stream.initialOffset: -> %s", offset)
+        return offset
+
+    def latestOffset(self) -> dict:
+        offset = {"index": STREAM_TOTAL_ROWS}
+        logger.info("stream.latestOffset: -> %s", offset)
+        return offset
+
+    def partitions(self, start: dict, end: dict):
+        start_i, end_i = int(start["index"]), int(end["index"])
+        parts = [
+            ReadingPartition(s, min(s + ROWS_PER_PARTITION, end_i))
+            for s in range(start_i, end_i, ROWS_PER_PARTITION)
+        ]
+        logger.info(
+            "stream.partitions: start=%d end=%d -> %d partitions",
+            start_i,
+            end_i,
+            len(parts),
+        )
+        return parts
+
+    def read(self, partition: ReadingPartition):
+        logger.info("stream.read: [%d, %d)", partition.start, partition.end)
+        def _reading_for_index(i: int) -> tuple:
+            return (
+                str(uuid.UUID(int=i)),
+                SENSOR_IDS[i % len(SENSOR_IDS)],
+                EPOCH + timedelta(seconds=i),
+                str(round(20.0 + (i % 10) * 0.5, 2)),
+            )
+        for i in range(partition.start, partition.end):
+            yield _reading_for_index(i)
+
+    def commit(self, end: dict) -> None:
+        logger.info("stream.commit: end=%s", end)
+
+    def stop(self) -> None:
+        logger.info("stream.stop: cleanup")
+```
+
+Super, now all components are ready and we can small job to read the stream to store it as a table:
+```python
+spark.dataSource.register(ReadingsDataSource)
+stream_df = spark.readStream.format("readings").load()
+query = (
+    stream_df.writeStream.option("checkpointLocation", CHECKPOINT)
+    .trigger(availableNow=True)
+    .toTable("readings_stream_table")
+)
+query.awaitTermination()
+```
+
+Which produces result similar to the following:
+```text
+2026-11-28 16:09:44,093 INFO readings - stream.latestOffset: -> {'index': 30}
+2026-11-28 16:09:44,126 INFO readings - stream.initialOffset: -> {'index': 0}
+2026-11-28 16:09:44,260 INFO readings - stream.partitions: start=0 end=30 -> 3 partitions
+2026-11-28 16:09:44,612 INFO readings - stream.__init__: schema=struct<reading_id:string,sensor_id:bigint,timestamp:timestamp_ntz,value:string>
+2026-11-28 16:09:45,480 INFO readings - stream.read: [10, 20)       (0 + 3) / 3]
+2026-11-28 16:09:45,480 INFO readings - stream.read: [0, 10)
+2026-11-28 16:09:45,480 INFO readings - stream.read: [20, 30)
++------------------------------------+---------+-------------------+-----+
+|reading_id                          |sensor_id|timestamp          |value|
++------------------------------------+---------+-------------------+-----+
+|00000000-0000-0000-0000-000000000000|1001     |2026-01-01 00:00:00|20.0 |
+|00000000-0000-0000-0000-000000000001|1002     |2026-01-01 00:00:01|20.5 |
+|00000000-0000-0000-0000-000000000002|1003     |2026-01-01 00:00:02|21.0 |
+|00000000-0000-0000-0000-000000000003|1004     |2026-01-01 00:00:03|21.5 |
+|00000000-0000-0000-0000-000000000004|1001     |2026-01-01 00:00:04|22.0 |
+|00000000-0000-0000-0000-000000000005|1002     |2026-01-01 00:00:05|22.5 |
+|00000000-0000-0000-0000-000000000006|1003     |2026-01-01 00:00:06|23.0 |
+|00000000-0000-0000-0000-000000000007|1004     |2026-01-01 00:00:07|23.5 |
+|00000000-0000-0000-0000-000000000008|1001     |2026-01-01 00:00:08|24.0 |
+|00000000-0000-0000-0000-000000000009|1002     |2026-01-01 00:00:09|24.5 |
+|00000000-0000-0000-0000-00000000000a|1003     |2026-01-01 00:00:10|20.0 |
+|00000000-0000-0000-0000-00000000000b|1004     |2026-01-01 00:00:11|20.5 |
+|00000000-0000-0000-0000-00000000000c|1001     |2026-01-01 00:00:12|21.0 |
+|00000000-0000-0000-0000-00000000000d|1002     |2026-01-01 00:00:13|21.5 |
+|00000000-0000-0000-0000-00000000000e|1003     |2026-01-01 00:00:14|22.0 |
+|00000000-0000-0000-0000-00000000000f|1004     |2026-01-01 00:00:15|22.5 |
+|00000000-0000-0000-0000-000000000010|1001     |2026-01-01 00:00:16|23.0 |
+|00000000-0000-0000-0000-000000000011|1002     |2026-01-01 00:00:17|23.5 |
+|00000000-0000-0000-0000-000000000012|1003     |2026-01-01 00:00:18|24.0 |
+|00000000-0000-0000-0000-000000000013|1004     |2026-01-01 00:00:19|24.5 |
++------------------------------------+---------+-------------------+-----+
+```
+
+### References:
+- https://docs.databricks.com/aws/en/pyspark/reference/classes/datasourceregistration
+- https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/api/pyspark.sql.datasource.DataSourceRegistration.html
+- https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/api/pyspark.sql.datasource.DataSource.html
+
 ### Spark SQL: Smaller yet important additions
-
-time buckets
-https://spark.apache.org/docs/latest/api/sql/datetime-functions/#time_bucket
+Last but not least, the release includes number of smaller yet important imporovements such as:
+- [`time_bucket` function](https://spark.apache.org/docs/latest/api/sql/datetime-functions/#time_bucket) - new function allowing to place timing data into a certain range bucket. 
 https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/api/pyspark.sql.functions.time_bucket.html
-`QUALIFY` support for select - filter results of window function
-
+- [`QUALIFY` clause](https://spark.apache.org/docs/latest/sql-ref-syntax-qry-select.html#syntax) - finally you can filter query after applying window function;
+- [`SET PATH`](https://spark.apache.org/docs/4.2.1/sql-ref-syntax-aux-conf-mgmt-set-path.html) - handy to use shorten repeatative FQN pathes;
 
 ### References
 
