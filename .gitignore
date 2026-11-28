@@ -72,7 +72,7 @@ Thumbs.db
 *.jar
 .local
 
-data
+data/*
 *.parquet
 *.claude
 

@@ -531,8 +531,88 @@ References:
 https://spark.apache.org/docs/4.2.0-preview4/sql-ref-geospatial-types.html
 https://spark.apache.org/docs/latest/sql-ref-geospatial-types.html
 
-### Spark SQL: Spark Declarative Pipelines and Auto CDC
-TODO
+### Spark SQL: Auto CDC at Spark Declarative Pipelines
+Spark Declarative Pipelines got another major update with Auto CDC feature.
+Recreating dimentional tables that follows one of Slowly Changing Dimension type ussually quite cumbersome task that requires creating repeatative `MERGE INTO ... USING ... WHEN MATCHED THEN UPDATE SET ... WHEN NOT MATCHED THEN INSERT ...`. Auto CDC is designed specifically to eliminate the need to do repetative over and focus only on key parts like key and ordering columns. 
+
+In scope of considereed example, tracking changes for waresouses might is a good candidate for showcase. For instance, we are reading CDC feed from the upstream operational software with the following `warehouses` table changes:
+
+```json
+{"warehouse_id": 1, "warehouse_name": "Rotterdam Hub",  "warehouse_country": "NLD", "warehouse_active": true,  "updated_at": "2026-11-28T10:00:00Z", "op": "UPSERT"}
+{"warehouse_id": 2, "warehouse_name": "Hamburg Depot",  "warehouse_country": "DEU", "warehouse_active": true,  "updated_at": "2026-11-28T10:00:00Z", "op": "UPSERT"}
+{"warehouse_id": 3, "warehouse_name": "London Station", "warehouse_country": "GBR", "warehouse_active": true,  "updated_at": "2026-11-28T10:00:00Z", "op": "UPSERT"}
+{"warehouse_id": 4, "warehouse_name": "Dallas Center",  "warehouse_country": "USA", "warehouse_active": true,  "updated_at": "2026-11-28T10:00:00Z", "op": "UPSERT"}
+{"warehouse_id": 5, "warehouse_name": "Lyon Warehouse", "warehouse_country": "FRA", "warehouse_active": true,  "updated_at": "2026-11-28T10:00:00Z", "op": "UPSERT"}
+{"warehouse_id": 1, "warehouse_name": "Rotterdam Hub",  "warehouse_country": "NLD", "warehouse_active": false, "updated_at": "2026-11-28T11:00:00Z", "op": "UPSERT"}
+{"warehouse_id": 2, "warehouse_name": "Hamburg Depot",  "warehouse_country": "DEU", "warehouse_active": true,  "updated_at": "2026-11-28T11:00:00Z", "op": "DELETE"}
+```
+
+As you may see the feed includes 5 warehouses created innitially, 1 update and 1 removal. Our goal to reflect this stream of changes in corresponding `dim_warehouses` table
+that reflects resulting state of the all the changes in SDC type 1 fashion.
+
+```python
+from pyspark import pipelines as dp
+from pyspark.sql import DataFrame
+from pyspark.sql.types import (
+    BooleanType,
+    LongType,
+    StringType,
+    StructField,
+    StructType,
+    TimestampType,
+)
+
+SCHEMA = StructType(
+    [
+        StructField("warehouse_id", LongType()),
+        StructField("warehouse_name", StringType()),
+        StructField("warehouse_country", StringType()),
+        StructField("warehouse_active", BooleanType()),
+        StructField("updated_at", TimestampType()),
+        StructField("op", StringType()),
+    ]
+)
+
+@dp.table
+def warehouses_cdc_events() -> DataFrame:
+    return spark.readStream.schema(SCHEMA).json("file:///tmp/warehouses_cdc/events")
+
+
+# Declare target SDC 1 table
+dp.create_streaming_table("lakehouse.default.dim_warehouses")
+
+# Create AUTO flow to propage changes from `warehouses_cdc_events` to `dim_warehouses`
+dp.create_auto_cdc_flow(
+    target="lakehouse.default.dim_warehouses",
+    source="warehouses_cdc_events", # SDP declares table with the same method as name
+    keys=["warehouse_id"],
+    sequence_by="updated_at", # Defines order of processing
+    apply_as_deletes="op = 'DELETE'",
+    except_column_list=["op"], # Remove `op` column on target table
+    stored_as_scd_type=1,
+)
+```
+
+This is it, after running the whole pipeline via `spark-pipelines` command resulting `dim_warehouses` would look the following way:
+```
++------------+--------------+-----------------+----------------+-------------------+---------------------------+
+|warehouse_id|warehouse_name|warehouse_country|warehouse_active|updated_at         |__spark_autocdc_metadata   |
++------------+--------------+-----------------+----------------+-------------------+---------------------------+
+|1           |Rotterdam Hub |NLD              |false           |2026-11-28 12:00:00|{NULL, 2026-11-28 12:00:00}|
+|3           |London Station|GBR              |true            |2026-11-28 11:00:00|{NULL, 2026-11-28 11:00:00}|
+|4           |Dallas Center |USA              |true            |2026-11-28 11:00:00|{NULL, 2026-11-28 11:00:00}|
+|5           |Lyon Warehouse|FRA              |true            |2026-11-28 11:00:00|{NULL, 2026-11-28 11:00:00}|
++------------+--------------+-----------------+----------------+-------------------+---------------------------+
+```
+
+Practical caveats and pitfalls: 
+- For Spark 4.2, `stored_as_scd_type` only `1` is supported; 
+- Pay detailed attention to [Requirements](https://spark.apache.org/docs/latest/declarative-pipelines-programming-guide.html#requirements) as Auto CDC work in specific setup only.
+- At the moment of writing, this feature does work for open source version of Unity Catalog and Delta format, because non of them implements `SupportsRowLevelOperations` interface which is hard requirement for Spark. However, [later this has been removed](https://github.com/apache/spark/pull/56683). Please, check your spark version when building on local stack.
+
+References:
+- Spark documentation - https://spark.apache.org/docs/latest/declarative-pipelines-programming-guide.html#change-data-capture-cdc-with-auto-cdc
+- SCD - https://en.wikipedia.org/wiki/Slowly_changing_dimension
 
 ### Spark SQL: Smaller yet important additions
 

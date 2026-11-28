@@ -1,27 +1,41 @@
 from pyspark import pipelines as dp
 from pyspark.sql import DataFrame
-from pyspark.sql import SparkSession
-from pyspark.sql import functions as F
-from src.demo.declaratime_pipelines_sdc.setup.data import WAREHOUSES_TABLE
+from pyspark.sql.types import (
+    BooleanType,
+    LongType,
+    StringType,
+    StructField,
+    StructType,
+    TimestampType,
+)
 
-spark = SparkSession.builder.getOrCreate()
+SCHEMA = StructType(
+    [
+        StructField("warehouse_id", LongType()),
+        StructField("warehouse_name", StringType()),
+        StructField("warehouse_country", StringType()),
+        StructField("warehouse_active", BooleanType()),
+        StructField("updated_at", TimestampType()),
+        StructField("op", StringType()),
+    ]
+)
+
 
 @dp.table
-def warehouses_bronze_streaming_table() -> DataFrame:
-    return spark.readStream.option("skipChangeCommits", "true").table(WAREHOUSES_TABLE)
+def warehouses_cdc_events() -> DataFrame:
+    return spark.readStream.schema(SCHEMA).json("file:///tmp/warehouses_cdc/events")
 
-# The target that Auto CDC keeps in sync. It must be a streaming table, in a
-# catalog whose format supports row-level operations (see "Choosing a Target
-# Format" below).
-dp.create_streaming_table("bronze.dim_warehouses", format="delta")
 
-# The Auto CDC flow that applies the change events to the target.
+# Declare target SDC 1 table
+dp.create_streaming_table("lakehouse.default.dim_warehouses")
+
+# Create AUTO flow to propage changes from `warehouses_cdc_events` to `dim_warehouses`
 dp.create_auto_cdc_flow(
-    target="bronze.dim_warehouses",
-    source="warehouses_bronze_streaming_table",
+    target="lakehouse.default.dim_warehouses",
+    source="warehouses_cdc_events",
     keys=["warehouse_id"],
     sequence_by="updated_at",
-    #apply_as_deletes="op = 'DELETE'",
-    #except_column_list=["op"],
+    apply_as_deletes="op = 'DELETE'",
+    except_column_list=["op"],
     stored_as_scd_type=1,
 )

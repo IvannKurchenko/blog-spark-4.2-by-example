@@ -1,0 +1,7 @@
+{"warehouse_id": 1, "warehouse_name": "Rotterdam Hub",  "warehouse_country": "NLD", "warehouse_active": true,  "updated_at": "2026-11-28T10:00:00Z", "op": "UPSERT"}
+{"warehouse_id": 2, "warehouse_name": "Hamburg Depot",  "warehouse_country": "DEU", "warehouse_active": true,  "updated_at": "2026-11-28T10:00:00Z", "op": "UPSERT"}
+{"warehouse_id": 3, "warehouse_name": "London Station", "warehouse_country": "GBR", "warehouse_active": true,  "updated_at": "2026-11-28T10:00:00Z", "op": "UPSERT"}
+{"warehouse_id": 4, "warehouse_name": "Dallas Center",  "warehouse_country": "USA", "warehouse_active": true,  "updated_at": "2026-11-28T10:00:00Z", "op": "UPSERT"}
+{"warehouse_id": 5, "warehouse_name": "Lyon Warehouse", "warehouse_country": "FRA", "warehouse_active": true,  "updated_at": "2026-11-28T10:00:00Z", "op": "UPSERT"}
+{"warehouse_id": 1, "warehouse_name": "Rotterdam Hub",  "warehouse_country": "NLD", "warehouse_active": false, "updated_at": "2026-11-28T11:00:00Z", "op": "UPSERT"}
+{"warehouse_id": 2, "warehouse_name": "Hamburg Depot",  "warehouse_country": "DEU", "warehouse_active": true,  "updated_at": "2026-11-28T11:00:00Z", "op": "DELETE"}

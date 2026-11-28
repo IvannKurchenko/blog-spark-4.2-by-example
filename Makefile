@@ -42,9 +42,23 @@ demo-geo-functions:
 	@rm -rf spark-warehouse
 	@uv run app-geo-functions
 
+ICEBERG_RUNTIME = org.apache.iceberg:iceberg-spark-runtime-4.2_2.13:1.12.0-SNAPSHOT
+APACHE_SNAPSHOTS = https://repository.apache.org/snapshots/
+ICEBERG_WAREHOUSE = /tmp/iceberg-warehouse
+
+DEMO_PIPELINES_SUBMIT_ARGS = --repositories $(APACHE_SNAPSHOTS) \
+	--packages $(ICEBERG_RUNTIME) \
+	--conf spark.sql.extensions=org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions \
+	--conf spark.sql.catalog.lakehouse=org.apache.iceberg.spark.SparkCatalog \
+	--conf spark.sql.catalog.lakehouse.type=hadoop \
+	--conf spark.sql.catalog.lakehouse.warehouse=file://$(ICEBERG_WAREHOUSE) \
+	pyspark-shell
+
 demo-declarative-pipelines-scd:
-	@rm -rf spark-warehouse
-	@uv run app-create-warehouses
-	@spark-pipelines run --conf spark.sql.catalogImplementation=hive --spec src/demo/declaratime_pipelines_sdc/spark-pipelines.yaml
-	@uv run app-update-warehouses
-	@spark-pipelines run --conf spark.sql.catalogImplementation=hive --spec src/demo/declaratime_pipelines_sdc/spark-pipelines.yaml
+	@export SPARK_LOCAL_IP=127.0.0.1 && \
+	 export PYSPARK_SUBMIT_ARGS="$(DEMO_PIPELINES_SUBMIT_ARGS)" && \
+	 rm -rf spark-warehouse /tmp/warehouses_cdc /tmp/pipeline-storage $(ICEBERG_WAREHOUSE) && \
+	 mkdir -p /tmp/warehouses_cdc/events && \
+	 cp src/demo/declaratime_pipelines_sdc/warehouses_events.json /tmp/warehouses_cdc/events/ && \
+	 uv run spark-pipelines run --spec src/demo/declaratime_pipelines_sdc/spark-pipelines.yaml && \
+	 uv run app-show-warehouses
