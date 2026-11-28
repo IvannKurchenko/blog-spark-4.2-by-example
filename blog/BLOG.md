@@ -157,7 +157,7 @@ For this rollup, the pre-aggregated counts give the same result:
 +-----------------+--------------+--------------------------+--------------------------+-----------------------------+
 ```
 
-Each installation and each target belongs to a single section and sensor-type group, so the counts can be summed across those groups. The pre-aggregated view fixes the dimensions in advance. A metric view defines the measures once and evaluates them at the grain of each query.
+Each installation and each target belongs to a single section and sensor-type group, so the counts can be summed across those groups. The pre-aggregated view fixes the dimensions in advance. A metrics view defines the measures once and evaluates them at the grain of each query.
 
 Unlike regular views, metrics views are declared with YAML, which separates the notions of metrics and dimensions.
 ```sql
@@ -300,14 +300,14 @@ More on metrics views and the semantic layer can be found here:
 - <https://books.japila.pl/spark-sql-internals/sql/SparkSqlAstBuilder/#visitCacheTable>
 - <https://medium.com/@cheegodchang/why-do-we-need-unity-catalog-metric-views-455ce259519e>
 
-### Spark: Remote spark
-Spark now allows connect to remove cluster dirrectly from local codebase, no more `spark-submit` needed for this purpose.
-Additional buty of this approach is ability to dockerise entire spark setup. For instance we can easely run spark with OSS Unity Catalog version via docker compose:
+### Spark: Remote Spark
+Spark now allows you to connect to a remote cluster directly from a local codebase; no more `spark-submit` needed for this purpose.
+An additional benefit of this approach is the ability to dockerise the entire Spark setup. For instance, we can easily run Spark with the OSS Unity Catalog version via Docker Compose:
 ```yaml
 name: unitycatalog
 
 services:
-  # Don't change `server` name because it ui image expects this in runtime
+  # Don't change the `server` name because the UI image expects it at runtime
   server:
     image: unitycatalog/unitycatalog:v0.7.0
     ports:
@@ -397,7 +397,7 @@ server.managed-table.enabled=true
 storage-root.tables=/opt/unitycatalog/etc/data
 ```
 
-After the setup is up and running it possible to simply connect the spark via host port and continue working with local code:
+After the setup is up and running, it is possible to simply connect to Spark via the host port and continue working with local code:
 ```python
 from pyspark.sql import SparkSession
 
@@ -420,12 +420,12 @@ spark = (
     finally:
         spark.stop()
 ```
-after which you can find create schema and table in the local unity catalog:
+after which you can find the created schema and table in the local Unity Catalog:
 ![](image.png)
 
 ### Spark SQL: Vector scoring and top-K retrieval
-Spark 4.2 ships new set of functions to work with vectors. The target use cases is to provide a native support for working with text emdeings.
-Keeping our theme of warehouse IoT porject: for instance we have a sensors catalog table called `catalog` with sensors specification like following:
+Spark 4.2 ships a new set of functions to work with vectors. The target use case is to provide native support for working with text embeddings.
+Keeping with our theme of a warehouse IoT project: for instance, we have a sensors catalog table called `catalog` with sensor specifications like the following:
 ```
 +-----------+-----------------+--------------------+--------------------+
 |       name|             unit|         description|           embedding|
@@ -447,7 +447,7 @@ and search queries are stored in separate table:
 +-----------+--------------------+
 ```
 
-With new set of functions we can search over embeding vectors natively: 
+With the new set of functions, we can search over embedding vectors natively:
 ```sql
 SELECT q.query, c.name, c.unit, c.description,
        'Cosine similarity' AS metric,
@@ -472,9 +472,10 @@ EXACT NEAREST 1 BY SIMILARITY -1 * vector_l2_distance(q.embedding, c.embedding)
 ORDER BY metric, score DESC, name
 ```
 
-so seach search would produce result like the following:
+so the search would produce a result like the following:
 ```
-query| name|             unit|         description|              metric|             score|
++-----------+-----+-----------------+--------------------+--------------------+------------------+
+|      query| name|             unit|         description|              metric|             score|
 +-----------+-----+-----------------+--------------------+--------------------+------------------+
 |fire sensor|Smoke|percent per meter|Detects airborne ...|   Cosine similarity|0.6595850586891174|
 |fire sensor|Smoke|percent per meter|Detects airborne ...|       Inner product|0.6595850586891174|
@@ -482,15 +483,15 @@ query| name|             unit|         description|              metric|        
 +-----------+-----+-----------------+--------------------+--------------------+------------------+
 ```
 
-References:
+#### References
 - https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/api/pyspark.sql.DataFrame.nearestByJoin.html
 - https://spark.apache.org/docs/latest/sql-ref-syntax-qry-select-join.html#parameters
 - https://spark.apache.org/docs/latest/api/sql/vector-functions/
 
 ### Spark SQL: Geographical types
-Spark 4.2 finally ships native support for `GEOMETRY` and `GEOGRAPHY` types along with corresponding support of ST_* family of functions to work with them.
-This makes working with geo spatial data way easier with spark. Prior to this [Apache Sedona](https://sedona.apache.org/latest/) was the only major solution for geo spatial data analytics.
-Originally they were developed as a part of [GeoParquet](https://geoparquet.org) initiative, later started to be supported natively by [parquet itself](https://parquet.apache.org/docs/file-format/types/geospatial/).
+Spark 4.2 finally ships native support for `GEOMETRY` and `GEOGRAPHY` types along with corresponding support for the `ST_*` family of functions to work with them.
+This makes working with geospatial data much easier in Spark. Prior to this, [Apache Sedona](https://sedona.apache.org/latest/) was the only major solution for geospatial data analytics.
+These types were originally developed as a part of the [GeoParquet](https://geoparquet.org) initiative and later came to be supported natively by [Parquet itself](https://parquet.apache.org/docs/file-format/types/geospatial/).
 
 Continuing our project topic, we could enrich warehouse data with polygon territory like this:
 ```sql
@@ -511,7 +512,7 @@ root
  |-- polygon: geography(4326) (nullable = true)
 ```
 
-and query correspongly after:
+and query it correspondingly:
 ```sql
 SELECT id, name, country, hex(ST_AsBinary(polygon)) AS polygon_wkb FROM warehouse_geography
 ```
@@ -523,19 +524,19 @@ result:
 +---+-------------------+-----------+--------------------+
 |  1|Rotterdam Warehouse|Netherlands|01030000000100000...|
 +---+-------------------+-----------+--------------------+
-````
+```
 
-Although this support of geo-spatial data is quite poor at the moment, apart from storign the engine does not yet supports functions like [`st_distance`](https://docs.databricks.com/aws/en/pyspark/reference/functions/st_distance) which exists on Databricks. Without them its quite hard to perform actuall analytics work so far, yet this is important step in full geo data support.
+Although support for geo-spatial data is quite poor at the moment: apart from storage, the engine does not yet support functions like [`st_distance`](https://docs.databricks.com/aws/en/pyspark/reference/functions/st_distance) which exists on Databricks. Without them it is quite hard to perform actual analytics work so far, yet this is an important step towards full geo data support.
 
-References:
-https://spark.apache.org/docs/4.2.0-preview4/sql-ref-geospatial-types.html
-https://spark.apache.org/docs/latest/sql-ref-geospatial-types.html
+#### References
+- https://spark.apache.org/docs/4.2.0-preview4/sql-ref-geospatial-types.html
+- https://spark.apache.org/docs/latest/sql-ref-geospatial-types.html
 
 ### Spark SQL: Auto CDC at Spark Declarative Pipelines
-Spark Declarative Pipelines got another major update with Auto CDC feature.
-Recreating dimentional tables that follows one of Slowly Changing Dimension type ussually quite cumbersome task that requires creating repeatative `MERGE INTO ... USING ... WHEN MATCHED THEN UPDATE SET ... WHEN NOT MATCHED THEN INSERT ...`. Auto CDC is designed specifically to eliminate the need to do repetative over and focus only on key parts like key and ordering columns. 
+Spark Declarative Pipelines got another major update with the Auto CDC feature.
+Recreating dimensional tables that follow one of the Slowly Changing Dimension types is usually a cumbersome task that requires writing repetitive `MERGE INTO ... USING ... WHEN MATCHED THEN UPDATE SET ... WHEN NOT MATCHED THEN INSERT ...` statements. Auto CDC is designed specifically to eliminate this repetition and let you focus only on key parts like key and ordering columns.
 
-In scope of considereed example, tracking changes for waresouses might is a good candidate for showcase. For instance, we are reading CDC feed from the upstream operational software with the following `warehouses` table changes:
+In the scope of our considered example, tracking changes for warehouses is a good candidate to showcase. For instance, we are reading a CDC feed from the upstream operational software with the following `warehouses` table changes:
 
 ```json
 {"warehouse_id": 1, "warehouse_name": "Rotterdam Hub",  "warehouse_country": "NLD", "warehouse_active": true,  "updated_at": "2026-11-28T10:00:00Z", "op": "UPSERT"}
@@ -547,8 +548,8 @@ In scope of considereed example, tracking changes for waresouses might is a good
 {"warehouse_id": 2, "warehouse_name": "Hamburg Depot",  "warehouse_country": "DEU", "warehouse_active": true,  "updated_at": "2026-11-28T11:00:00Z", "op": "DELETE"}
 ```
 
-As you may see the feed includes 5 warehouses created innitially, 1 update and 1 removal. Our goal to reflect this stream of changes in corresponding `dim_warehouses` table
-that reflects resulting state of the all the changes in SDC type 1 fashion.
+As you can see, the feed includes 5 warehouses created initially, 1 update and 1 removal. Our goal is to reflect this stream of changes in a corresponding `dim_warehouses` table
+that reflects the resulting state of all the changes in SCD type 1 fashion.
 
 ```python
 from pyspark import pipelines as dp
@@ -578,13 +579,13 @@ def warehouses_cdc_events() -> DataFrame:
     return spark.readStream.schema(SCHEMA).json("file:///tmp/warehouses_cdc/events")
 
 
-# Declare target SDC 1 table
+# Declare target SCD 1 table
 dp.create_streaming_table("lakehouse.default.dim_warehouses")
 
-# Create AUTO flow to propage changes from `warehouses_cdc_events` to `dim_warehouses`
+# Create AUTO flow to propagate changes from `warehouses_cdc_events` to `dim_warehouses`
 dp.create_auto_cdc_flow(
     target="lakehouse.default.dim_warehouses",
-    source="warehouses_cdc_events", # SDP declares table with the same method as name
+    source="warehouses_cdc_events", # SDP uses the function name as the source table name
     keys=["warehouse_id"],
     sequence_by="updated_at", # Defines order of processing
     apply_as_deletes="op = 'DELETE'",
@@ -593,7 +594,7 @@ dp.create_auto_cdc_flow(
 )
 ```
 
-This is it, after running the whole pipeline via `spark-pipelines` command resulting `dim_warehouses` would look the following way:
+That is it. After running the whole pipeline via the `spark-pipelines` command, the resulting `dim_warehouses` would look the following way:
 ```
 +------------+--------------+-----------------+----------------+-------------------+---------------------------+
 |warehouse_id|warehouse_name|warehouse_country|warehouse_active|updated_at         |__spark_autocdc_metadata   |
@@ -605,21 +606,21 @@ This is it, after running the whole pipeline via `spark-pipelines` command resul
 +------------+--------------+-----------------+----------------+-------------------+---------------------------+
 ```
 
-Practical caveats and pitfalls: 
-- For Spark 4.2, `stored_as_scd_type` only `1` is supported; 
-- Pay detailed attention to [Requirements](https://spark.apache.org/docs/latest/declarative-pipelines-programming-guide.html#requirements) as Auto CDC work in specific setup only.
-- At the moment of writing, this feature does work for open source version of Unity Catalog and Delta format, because non of them implements `SupportsRowLevelOperations` interface which is hard requirement for Spark. However, [later this has been removed](https://github.com/apache/spark/pull/56683). Please, check your spark version when building on local stack.
+Practical caveats and pitfalls:
+- For Spark 4.2, only `stored_as_scd_type` value `1` is supported.
+- Pay close attention to [Requirements](https://spark.apache.org/docs/latest/declarative-pipelines-programming-guide.html#requirements), as Auto CDC works in a specific setup only.
+- At the moment of writing, this feature does not work for the open source version of Unity Catalog and Delta format, because neither of them implements the `SupportsRowLevelOperations` interface, which is a hard requirement for Spark. However, [this requirement has since been removed](https://github.com/apache/spark/pull/56683). Please check your Spark version when building on a local stack.
 
-### References:
+#### References
 - Spark documentation - https://spark.apache.org/docs/latest/declarative-pipelines-programming-guide.html#change-data-capture-cdc-with-auto-cdc
 - SCD - https://en.wikipedia.org/wiki/Slowly_changing_dimension
 
 ### Spark Core: Data Source V2
-Spark data sources API got a noticable update that not extend posibities to both read and write options.
-In most of case, this API intended to be used to create standard framework connectors. Although for the sake of example lets write own small one.
+The Spark data sources API got a noticeable update that extends its capabilities for both read and write options.
+In most cases, this API is intended to be used to create standard framework connectors. However, for the sake of example, let's write our own small one.
 
-In keeping a theme for Abstract Warehouse Company we will work with readings data. Sensors data is exposed by a vendor as REST API. 
-Building such integrations now became much easier. First we need to implement [`DataSource`](https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/api/pyspark.sql.datasource.DataSource.html) interface, like:
+Keeping with the Abstract Warehouse Company theme, we will work with readings data. The sensor data is exposed by a vendor as a REST API.
+Building such integrations has now become much easier. First, we need to implement the [`DataSource`](https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/api/pyspark.sql.datasource.DataSource.html) interface, like so:
 
 ```python
 class ReadingsDataSource(DataSource):
@@ -634,8 +635,8 @@ class ReadingsDataSource(DataSource):
         return ReadingsStreamReader(schema)
 ```
 
-Not that, this is minimalistic implementation and the interface supports wider capabilities.
-After we need to supply [`DataSourceStreamReader`](https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/api/pyspark.sql.datasource.DataSourceStreamReader.html) interface implementation that actually returns data in streaming fashion:
+Note that this is a minimalistic implementation; the interface supports wider capabilities.
+Next, we need to supply a [`DataSourceStreamReader`](https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/api/pyspark.sql.datasource.DataSourceStreamReader.html) interface implementation that actually returns data in a streaming fashion:
 
 ```python
 class ReadingsStreamReader(DataSourceStreamReader):
@@ -686,7 +687,7 @@ class ReadingsStreamReader(DataSourceStreamReader):
         logger.info("stream.stop: cleanup")
 ```
 
-Super, now all components are ready and we can small job to read the stream to store it as a table:
+Now all components are ready, and we can write a small job to read the stream and store it as a table:
 ```python
 spark.dataSource.register(ReadingsDataSource)
 stream_df = spark.readStream.format("readings").load()
@@ -698,7 +699,7 @@ query = (
 query.awaitTermination()
 ```
 
-Which produces result similar to the following:
+This produces a result similar to the following:
 ```text
 2026-11-28 16:09:44,093 INFO readings - stream.latestOffset: -> {'index': 30}
 2026-11-28 16:09:44,126 INFO readings - stream.initialOffset: -> {'index': 0}
@@ -733,19 +734,21 @@ Which produces result similar to the following:
 +------------------------------------+---------+-------------------+-----+
 ```
 
-### References:
+#### References
 - https://docs.databricks.com/aws/en/pyspark/reference/classes/datasourceregistration
 - https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/api/pyspark.sql.datasource.DataSourceRegistration.html
 - https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/api/pyspark.sql.datasource.DataSource.html
 
 ### Spark SQL: Smaller yet important additions
-Last but not least, the release includes number of smaller yet important imporovements such as:
-- [`time_bucket` function](https://spark.apache.org/docs/latest/api/sql/datetime-functions/#time_bucket) - new function allowing to place timing data into a certain range bucket. 
-https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/api/pyspark.sql.functions.time_bucket.html
-- [`QUALIFY` clause](https://spark.apache.org/docs/latest/sql-ref-syntax-qry-select.html#syntax) - finally you can filter query after applying window function;
-- [`SET PATH`](https://spark.apache.org/docs/4.2.1/sql-ref-syntax-aux-conf-mgmt-set-path.html) - handy to use shorten repeatative FQN pathes;
+Last but not least, the release includes a number of smaller yet important improvements such as:
+- [`time_bucket` function](https://spark.apache.org/docs/latest/api/sql/datetime-functions/#time_bucket) - a new function allowing you to place timing data into a certain range bucket. See also [the PySpark reference](https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/api/pyspark.sql.functions.time_bucket.html).
+- [`QUALIFY` clause](https://spark.apache.org/docs/latest/sql-ref-syntax-qry-select.html#syntax) - you can finally filter a query after applying a window function.
+- [`SET PATH`](https://spark.apache.org/docs/4.2.1/sql-ref-syntax-aux-conf-mgmt-set-path.html) - handy for shortening repetitive FQN paths.
 
-### References
+### Conclussion
+All demo source code can be found here: <https://github.com/IvannKurchenko/blog-spark-4.2-by-example>.
+Thank you for staying untill the end.
 
-https://spark.apache.org/releases/spark-release-4-2-0.html#metric-views-spark-54119
-https://www.databricks.com/blog/introducing-apache-spark-42
+#### References
+- https://spark.apache.org/releases/spark-release-4-2-0.html#metric-views-spark-54119
+- https://www.databricks.com/blog/introducing-apache-spark-42
